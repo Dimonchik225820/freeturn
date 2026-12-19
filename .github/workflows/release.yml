@@ -91,6 +91,7 @@ jobs:
           FREETURN_KEY_ALIAS: ${{ secrets.FREETURN_KEY_ALIAS }}
           FREETURN_KEY_PASSWORD: ${{ secrets.FREETURN_KEY_PASSWORD }}
         run: |
+          chmod +x gradlew
           VERSION="${GITHUB_REF_NAME#v}"
           ./gradlew --no-daemon testReleaseUnitTest assembleRelease \
             -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER"
