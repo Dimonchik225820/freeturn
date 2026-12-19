@@ -1,0 +1,70 @@
+package dev.freeturn.client.core;
+
+import androidx.annotation.NonNull;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import dev.freeturn.client.model.ServerProfile;
+
+/**
+ * Собирает JSON-конфиг ядра из профиля сервера поверх дефолтов ядра ({@code Mobile.defaultConfigJSON()}):
+ * неизвестные приложению параметры остаются штатными и не ломаются при обновлении ядра.
+ */
+public final class CoreConfigFactory {
+    private CoreConfigFactory() {
+    }
+
+    /**
+     * @param defaultsJson результат {@code Mobile.defaultConfigJSON()}
+     * @param hwid         стабильный идентификатор устройства (ядро хеширует его само)
+     */
+    @NonNull
+    public static String build(@NonNull ServerProfile profile, @NonNull String hwid, @NonNull String defaultsJson) {
+        try {
+            JSONObject cfg = new JSONObject(defaultsJson);
+            cfg.put("peer", profile.peer());
+            cfg.put("clientId", profile.clientId());
+            cfg.put("hwid", hwid);
+            cfg.put("provider", "vk");
+
+            JSONObject turn = section(cfg, "turn");
+            turn.put("n", profile.streams());
+
+            JSONObject vk = section(cfg, "vk");
+            JSONArray links = new JSONArray();
+            for (String link : profile.vkLinks()) {
+                links.put(link);
+            }
+            vk.put("links", links);
+
+            if (!profile.obfProfile().isEmpty() || !profile.obfKey().isEmpty()) {
+                JSONObject obf = section(cfg, "obf");
+                if (!profile.obfProfile().isEmpty()) {
+                    obf.put("profile", profile.obfProfile());
+                }
+                if (!profile.obfKey().isEmpty()) {
+                    obf.put("key", profile.obfKey());
+                }
+            }
+
+            JSONObject tunnel = section(cfg, "tunnel");
+            tunnel.put("mode", profile.tunnelMode().wire());
+            tunnel.put("config", profile.wgConfig());
+            tunnel.put("mtu", profile.mtu());
+            return cfg.toString();
+        } catch (JSONException e) {
+            throw new IllegalStateException("cannot build core config", e);
+        }
+    }
+
+    private static JSONObject section(JSONObject root, String key) throws JSONException {
+        JSONObject o = root.optJSONObject(key);
+        if (o == null) {
+            o = new JSONObject();
+            root.put(key, o);
+        }
+        return o;
+    }
+}

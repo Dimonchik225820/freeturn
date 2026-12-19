@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+keystore.properties
+*.jks
+*.keystore
+# Ядро кладётся CI или вручную; в репозиторий не коммитится
+app/libs/*.aar
+app/libs/*.jar
