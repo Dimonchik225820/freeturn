@@ -117,6 +117,14 @@ if (providers.gradleProperty("freeturnSkipAarCheck").map(String::toBoolean).getO
     }
 }
 
+// REST-тесты поднимают com.sun.net.httpserver (модуль jdk.httpserver), которого нет в classpath
+// Android-тестов (android.jar его скрывает). Они проверяются на чистой JVM, в Gradle-сборку не входят.
+tasks.withType<JavaCompile>().configureEach {
+    if (name.endsWith("UnitTestJavaWithJavac")) {
+        exclude("**/RestAdminClientTest.java", "**/RestAdminClientTlsTest.java")
+    }
+}
+
 // Ядро - предсобранный AAR (gomobile bind из ../core). Без него нет смысла начинать сборку.
 val coreAar = layout.projectDirectory.file("libs/freeturn.aar")
 tasks.matching { it.name == "preBuild" }.configureEach {
