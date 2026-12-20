@@ -542,3 +542,38 @@ func TestRunFlushesOnShutdown(t *testing.T) {
 		t.Fatalf("records = %+v/%v", records, err)
 	}
 }
+
+func TestQueryReportsProfileWithoutOccupyingDevice(t *testing.T) {
+	e := newEnv(t)
+	e.put(clientsdb.ClientInfo{Name: "alice", MaxDevices: 1})
+	for i := 0; i < 3; i++ {
+		p, err := e.mgr.Query(clientsdb.Hello{ID: cid, Mode: clientsdb.ModeQuery, HWID: devA})
+		if err != nil || p == nil || p.Name != "alice" {
+			t.Fatalf("query %d: profile=%+v err=%v", i, p, err)
+		}
+	}
+	// Запросы не заняли единственный слот: другое устройство по-прежнему допускается.
+	s, err := e.admit(devB)
+	if err != nil {
+		t.Fatalf("admit after queries: %v", err)
+	}
+	s.Close()
+}
+
+func TestQueryReportsDenialWithProfile(t *testing.T) {
+	e := newEnv(t)
+	e.put(clientsdb.ClientInfo{Name: "bob", ExpiresAt: e.clock.Now().Add(-time.Minute)})
+	_, err := e.mgr.Query(clientsdb.Hello{ID: cid, Mode: clientsdb.ModeQuery, HWID: devA})
+	var d *clientsdb.Denial
+	if !errors.As(err, &d) || d.Reason != clientsdb.ReasonExpired || d.Profile == nil || d.Profile.Name != "bob" {
+		t.Fatalf("err = %v, want expired denial with profile", err)
+	}
+}
+
+func TestQueryUnknownClientIsUnauthorized(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.mgr.Query(clientsdb.Hello{ID: cid, Mode: clientsdb.ModeQuery})
+	if reasonOf(t, err) != clientsdb.ReasonUnauthorized {
+		t.Fatalf("err = %v", err)
+	}
+}

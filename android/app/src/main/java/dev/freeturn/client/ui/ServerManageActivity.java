@@ -27,6 +27,7 @@ public final class ServerManageActivity extends AppCompatActivity {
     public static final String EXTRA_SERVER_ID = "server_id";
 
     private static final int LOG_TAIL = 200;
+    private static final int REST_PORT = 8443;
 
     private ActivityServerManageBinding b;
     private App app;
@@ -71,6 +72,7 @@ public final class ServerManageActivity extends AppCompatActivity {
             return null;
         }, R.string.manage_updated));
         b.showLogs.setOnClickListener(v -> loadLogs());
+        b.restApi.setOnClickListener(v -> openRestApi());
         b.uninstall.setOnClickListener(v -> chooseUninstall());
         refresh();
     }
@@ -89,7 +91,7 @@ public final class ServerManageActivity extends AppCompatActivity {
     private void setBusy(boolean on) {
         busy = on;
         b.progress.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
-        for (View v : new View[]{b.restart, b.stop, b.update, b.showLogs, b.uninstall}) {
+        for (View v : new View[]{b.restart, b.stop, b.update, b.restApi, b.showLogs, b.uninstall}) {
             v.setEnabled(!on);
         }
     }
@@ -167,6 +169,108 @@ public final class ServerManageActivity extends AppCompatActivity {
                 refresh();
                 AdminTask.showError(ServerManageActivity.this, app, serverId, error,
                         () -> run(progressText, action, doneText));
+            }
+        });
+    }
+
+    private void openRestApi() {
+        call(InstallerClient::apiStatus, new AdminTask.Callback<InstallerClient.ApiInfo>() {
+            @Override
+            public void onSuccess(InstallerClient.ApiInfo api) {
+                showRestMenu(api);
+            }
+
+            @Override
+            public void onError(@NonNull AdminException error) {
+                AdminTask.showError(ServerManageActivity.this, app, serverId, error, ServerManageActivity.this::openRestApi);
+            }
+        });
+    }
+
+    @NonNull
+    private String host() {
+        AdminSettings ssh = ssh();
+        return ssh == null ? "" : ssh.sshHost();
+    }
+
+    private void showRestMenu(@NonNull InstallerClient.ApiInfo api) {
+        if (api.enabled) {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.rest_title)
+                    .setMessage(getString(R.string.rest_enabled_message, RestApiDialog.url(host(), api)))
+                    .setPositiveButton(R.string.rest_show, (d, w) -> RestApiDialog.show(this, host(), api))
+                    .setNegativeButton(R.string.rest_disable, (d, w) -> confirm(R.string.rest_disable_title,
+                            R.string.rest_restart_warning, R.string.rest_disable, () -> changeRestApi(null, null)))
+                    .setNeutralButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        String[] items = {getString(R.string.rest_mode_https), getString(R.string.rest_mode_domain),
+                getString(R.string.rest_mode_local)};
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.rest_enable_title)
+                .setItems(items, (d, which) -> {
+                    if (which == 1) {
+                        askDomain();
+                    } else {
+                        confirm(R.string.rest_enable_title, R.string.rest_restart_warning, R.string.rest_enable,
+                                () -> changeRestApi(which == 0, null));
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Запрашивает домен, для которого на сервере уже выпущен сертификат Let's Encrypt (certbot). */
+    private void askDomain() {
+        dev.freeturn.client.databinding.DialogInputBinding d =
+                dev.freeturn.client.databinding.DialogInputBinding.inflate(getLayoutInflater());
+        d.inputLayout.setHint(getString(R.string.rest_domain_hint));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.rest_mode_domain)
+                .setMessage(R.string.rest_domain_message)
+                .setView(d.getRoot())
+                .setPositiveButton(R.string.rest_enable, (dlg, w) -> {
+                    android.text.Editable t = d.input.getText();
+                    String domain = t == null ? "" : t.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                    if (!domain.matches("[a-z0-9]([a-z0-9.-]*[a-z0-9])?")) {
+                        Snackbar.make(b.getRoot(), R.string.rest_domain_invalid, Snackbar.LENGTH_LONG).show();
+                        return;
+                    }
+                    changeRestApi(Boolean.TRUE, domain);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** @param https {@code null} - отключить; {@code true} - HTTPS снаружи; {@code false} - только localhost */
+    private void changeRestApi(@Nullable Boolean https, @Nullable String domain) {
+        InstallerTask.Call<InstallerClient.ApiInfo> action;
+        if (https == null) {
+            action = InstallerClient::apiDisable;
+        } else if (domain != null) {
+            String dir = "/etc/letsencrypt/live/" + domain;
+            action = c -> c.apiEnable("0.0.0.0:" + REST_PORT, true, dir + "/fullchain.pem", dir + "/privkey.pem");
+        } else {
+            action = c -> c.apiEnable(https ? "0.0.0.0:" + REST_PORT : "127.0.0.1:" + REST_PORT, https);
+        }
+        b.stateTitle.setText(R.string.rest_applying);
+        b.stateDetail.setText("");
+        call(action, new AdminTask.Callback<InstallerClient.ApiInfo>() {
+            @Override
+            public void onSuccess(InstallerClient.ApiInfo api) {
+                refresh();
+                if (api.enabled) {
+                    RestApiDialog.show(ServerManageActivity.this, host(), api);
+                } else {
+                    Snackbar.make(b.getRoot(), R.string.rest_disabled, Snackbar.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onError(@NonNull AdminException error) {
+                refresh();
+                AdminTask.showError(ServerManageActivity.this, app, serverId, error, () -> changeRestApi(https, domain));
             }
         });
     }

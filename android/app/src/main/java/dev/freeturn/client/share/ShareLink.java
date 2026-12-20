@@ -125,7 +125,8 @@ public final class ShareLink {
                     .peer(peer)
                     .clientId(cid)
                     .wgConfig(json.optString("wg"))
-                    .obfProfile(json.optString("obf"))
+                    // Установщик опускает obf при отключённой обфускации; пустое значение профиля означало бы умолчание ядра.
+                    .obfProfile(json.optString("obf", "none").isEmpty() ? "none" : json.optString("obf", "none"))
                     .obfKey(json.optString("key"))
                     .build();
         } catch (IllegalArgumentException | JSONException e) {

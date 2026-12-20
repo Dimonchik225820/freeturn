@@ -56,6 +56,18 @@ public final class CoreBridge {
         return err == null ? "" : err;
     }
 
+    /**
+     * Прямой запрос профиля подписки у сервера без VPN. Блокирующий.
+     *
+     * @return JSON в формате {@code Snapshot.Access} (разбирается {@link AccessParser}) либо пустая строка
+     * @throws Exception сервер не ответил за {@code timeoutMs}
+     */
+    @NonNull
+    public String queryAccess(@NonNull String requestJson, int timeoutMs) throws Exception {
+        String json = Mobile.queryAccess(requestJson, timeoutMs);
+        return json == null ? "" : json;
+    }
+
     @NonNull
     public TunnelSetup parseTunnel(@NonNull String wgConfig, int mtu) throws Exception {
         TunnelParams p = Mobile.parseTunnelConfig(wgConfig, mtu);

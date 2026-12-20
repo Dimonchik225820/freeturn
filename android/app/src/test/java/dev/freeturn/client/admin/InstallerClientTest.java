@@ -111,6 +111,29 @@ public class InstallerClientTest {
     }
 
     @Test
+    public void apiEnableSendsArgsAndParsesCredentials() throws Exception {
+        Fake f = new Fake().reply(ok("\"enabled\":true,\"listen\":\"0.0.0.0:8443\",\"tls\":true,"
+                + "\"token\":\"" + "t".repeat(64) + "\",\"cert_pin\":\"" + "ab".repeat(32) + "\",\"restarted\":true"));
+        InstallerClient.ApiInfo api = new InstallerClient(f, ssh("root"), SCRIPT, "me/fork").apiEnable("0.0.0.0:8443", true);
+        assertTrue(f.commands.get(0).contains("api-enable"));
+        assertTrue(f.commands.get(0).contains("--api-listen=0.0.0.0:8443"));
+        assertTrue(f.commands.get(0).contains("--api-tls=1"));
+        assertTrue(api.enabled && api.tls && api.restarted);
+        assertEquals(8443, api.port());
+        assertEquals(64, api.token.length());
+    }
+
+    @Test
+    public void apiEnableRejectsMalformedListenAddress() throws Exception {
+        try {
+            new InstallerClient(new Fake(), ssh("root"), SCRIPT, "me/fork").apiEnable("0.0.0.0:8443; rm -rf /", true);
+            org.junit.Assert.fail("expected exception");
+        } catch (AdminException e) {
+            assertEquals(AdminException.Kind.INVALID, e.kind());
+        }
+    }
+
+    @Test
     public void installUsesLongTimeoutAndParsesOwner() throws Exception {
         String conf = "[Interface]\nPrivateKey = K\n";
         String b64 = Base64.getEncoder().encodeToString(conf.getBytes(StandardCharsets.UTF_8));

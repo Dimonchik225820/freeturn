@@ -20,21 +20,23 @@ public final class SubscriptionBinder {
     }
 
     /**
-     * @param profile    профиль подписки или {@code null}, если данных нет (карточка скрывается)
+     * @param profile    профиль подписки или {@code null}, если данных ещё нет (показывается заглушка)
      * @param liveBytes  трафик текущей сессии, ещё не учтённый в профиле
      * @param updatedAt  момент получения профиля в мс либо 0, если данные свежие и подпись не нужна
+     * @param offline    последняя ручная проверка не достучалась до сервера: красная плашка вместо статуса
      */
     public static void bind(@NonNull ViewSubscriptionBinding b, @Nullable AccessProfile profile, long liveBytes,
-                            long updatedAt) {
-        if (profile == null) {
-            b.subscriptionCard.setVisibility(View.GONE);
-            return;
-        }
+                            long updatedAt, boolean offline) {
         Context ctx = b.getRoot().getContext();
         b.subscriptionCard.setVisibility(View.VISIBLE);
+        if (profile == null) {
+            bindEmpty(b, ctx, offline);
+            return;
+        }
         long now = System.currentTimeMillis() / 1000L;
 
         String name = profile.name();
+        b.subscriptionName.setVisibility(View.VISIBLE);
         b.subscriptionName.setText(name == null || name.isEmpty() ? ctx.getString(R.string.sub_default_name) : name);
 
         b.daysValue.setText(Formatters.daysLeft(ctx, profile, now));
@@ -78,6 +80,11 @@ public final class SubscriptionBinder {
                 color = R.color.status_ok;
                 break;
         }
+        if (offline) {
+            label = R.string.sub_offline;
+            color = R.color.status_bad;
+        }
+        b.subscriptionBadge.setVisibility(View.VISIBLE);
         b.subscriptionBadge.setText(label);
         b.subscriptionBadge.setChipBackgroundColor(ColorStateList.valueOf(ContextCompat.getColor(ctx, color)));
         b.subscriptionBadge.setTextColor(ContextCompat.getColor(ctx, android.R.color.white));
@@ -88,5 +95,32 @@ public final class SubscriptionBinder {
         } else {
             b.subscriptionUpdated.setVisibility(View.GONE);
         }
+    }
+
+    /** Заглушка до первого ответа сервера: карточка видна всегда, чтобы пользователь знал, где искать подписку. */
+    private static void bindEmpty(@NonNull ViewSubscriptionBinding b, @NonNull Context ctx, boolean offline) {
+        b.subscriptionName.setVisibility(View.GONE);
+        b.daysValue.setText(R.string.sub_placeholder);
+        b.daysCaption.setText(R.string.sub_no_data);
+        b.trafficText.setText(R.string.sub_placeholder);
+        b.trafficProgress.setVisibility(View.GONE);
+        b.trafficReset.setVisibility(View.GONE);
+        b.devicesText.setText(R.string.sub_placeholder);
+        b.subscriptionUpdated.setVisibility(View.GONE);
+        if (offline) {
+            b.subscriptionBadge.setVisibility(View.VISIBLE);
+            b.subscriptionBadge.setText(R.string.sub_offline);
+            b.subscriptionBadge.setChipBackgroundColor(
+                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.status_bad)));
+            b.subscriptionBadge.setTextColor(ContextCompat.getColor(ctx, android.R.color.white));
+        } else {
+            b.subscriptionBadge.setVisibility(View.GONE);
+        }
+    }
+
+    /** Показывает индикатор обновления вместо кнопки (или прячет кнопку, пока туннель поднят). */
+    public static void bindRefresh(@NonNull ViewSubscriptionBinding b, boolean refreshing, boolean available) {
+        b.subscriptionRefresh.setVisibility(available && !refreshing ? View.VISIBLE : View.INVISIBLE);
+        b.subscriptionRefreshing.setVisibility(refreshing ? View.VISIBLE : View.GONE);
     }
 }

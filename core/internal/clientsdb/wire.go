@@ -19,6 +19,8 @@ const (
 	ModeUDP     byte = 1
 	ModeTCP     byte = 2
 	ModeTCPBond byte = 3
+	// ModeQuery - запрос профиля подписки без сессии: сервер отвечает профилем (или отказом) и закрывает соединение.
+	ModeQuery byte = 4
 
 	// idVersionAck - клиент ждёт подтверждения ID (ответ - один байт idAck).
 	idVersionAck byte = 2

@@ -87,6 +87,11 @@ WG_NET="10.13.13.0/24"
 OBF_PROFILE="rtpopus3"         # rtpopus3 | rtpopus2 | rtpopus | none
 OBF_KEY=""
 KCP_ARGS=""                    # argv-токены -kcp-* сервера, только tcp
+API_LISTEN=""                  # адрес REST API управления клиентами; пусто - выключен
+API_TLS=0                      # 1 - HTTPS с самоподписанным сертификатом
+API_TOKEN_FILE="$AUTH_DIR/api.token"
+API_CERT="$AUTH_DIR/api.crt"
+API_KEY="$AUTH_DIR/api.key"
 FT_WEB_PORT="${FT_WEB_PORT:-8080}"
 FT_WEB_TTL="${FT_WEB_TTL:-900}"
 
@@ -102,6 +107,7 @@ NAME=""
 KCP_SET=0
 PREV_LISTEN_PORT=""
 PREV_SHARE=""
+API_SET=0
 PEER_IP=""
 PEER_PUB=""
 
@@ -585,6 +591,10 @@ WG_NET="$WG_NET"
 OBF_PROFILE="$OBF_PROFILE"
 OBF_KEY="$OBF_KEY"
 KCP_ARGS="$KCP_ARGS"
+API_LISTEN="$API_LISTEN"
+API_TLS="$API_TLS"
+API_CERT="$API_CERT"
+API_KEY="$API_KEY"
 FT_WEB_PORT="$FT_WEB_PORT"
 FT_WEB_TTL="$FT_WEB_TTL"
 EOF
@@ -646,6 +656,10 @@ server_argv() {
     if [ "$OBF_PROFILE" != none ]; then printf '%s\n' -obf-profile "$OBF_PROFILE" -obf-key "$OBF_KEY"; fi
     # shellcheck disable=SC2086
     if [ "$PROXY_MODE" = tcp ] && [ -n "$KCP_ARGS" ]; then printf '%s\n' $KCP_ARGS; fi
+    if [ -n "$API_LISTEN" ]; then
+        printf '%s\n' -api-listen "$API_LISTEN" -api-token-file "$API_TOKEN_FILE"
+        if [ "$API_TLS" = 1 ]; then printf '%s\n' -api-tls-cert "$API_CERT" -api-tls-key "$API_KEY"; fi
+    fi
 }
 
 # local - свой бинарь поверх образа latest (рантайм из образа, /app/server подменён).
@@ -1168,7 +1182,7 @@ do_uninstall() {
 # ─────────────────────────────────────────────────────────────────────────────
 # RPC-команды
 
-RPC_COMMANDS="probe apply stop restart logs client-list client-add client-conf client-remove uninstall"
+RPC_COMMANDS="probe apply stop restart logs client-list client-add client-conf client-remove uninstall api-status api-enable api-disable"
 
 is_rpc_command() {
     local c
@@ -1321,6 +1335,110 @@ cmd_client_remove() {
     ok
 }
 
+# ─────────────────────────────────────────────────────────────────────────────
+# REST API управления клиентами: токен и самоподписанный сертификат живут в auth/.
+
+api_token_ensure() {
+    mkdir -p "$AUTH_DIR"
+    if ! [ -s "$API_TOKEN_FILE" ]; then
+        ( umask 077; openssl rand -hex 32 > "$API_TOKEN_FILE" )
+    fi
+    chmod 0600 "$API_TOKEN_FILE"
+}
+
+# SHA-256 отпечаток листового сертификата: строчный hex без разделителей - формат закрепления в приложении.
+api_cert_pin() {
+    [ -s "$API_CERT" ] || return 0
+    openssl x509 -in "$API_CERT" -noout -fingerprint -sha256 2>/dev/null \
+        | sed 's/^.*=//; s/://g' | tr 'A-F' 'a-f'
+}
+
+api_cert_ensure() {
+    if [ -s "$API_CERT" ] && [ -s "$API_KEY" ]; then return 0; fi
+    if [ "$API_CERT" != "$AUTH_DIR/api.crt" ] || [ "$API_KEY" != "$AUTH_DIR/api.key" ]; then
+        fail bad_arg "файлы сертификата не найдены: $API_CERT, $API_KEY"
+    fi
+    local san="IP:127.0.0.1"
+    if [[ "$PUBLIC_HOST" =~ ^[0-9.]+$ || "$PUBLIC_HOST" == *:* ]]; then san="$san,IP:$PUBLIC_HOST"
+    else san="$san,DNS:$PUBLIC_HOST"; fi
+    ( umask 077
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
+          -subj "/CN=freeturn" -addext "subjectAltName=$san" \
+          -keyout "$API_KEY" -out "$API_CERT" >/dev/null 2>&1 ) \
+        || fail internal "не удалось создать сертификат REST API"
+    chmod 0600 "$API_KEY"
+    chmod 0644 "$API_CERT"
+}
+
+# Применяет аргументы запуска без переустановки бинарника: только env-файл и перезапуск.
+api_reload() {
+    printf 'FT_ARGS=%s\n' "$(server_argv | tr '\n' ' ')" > "$ENVFILE"
+    systemctl daemon-reload 2>/dev/null || true
+    ft_restart
+}
+
+api_port() { printf '%s' "${API_LISTEN##*:}"; }
+
+api_data() {
+    local enabled=false
+    [ -n "$API_LISTEN" ] && enabled=true
+    d_bool enabled "$enabled"
+    d_str listen "$API_LISTEN"
+    d_bool tls "$([ "$API_TLS" = 1 ] && echo true || echo false)"
+    if [ "$enabled" = true ]; then
+        d_str token "$(cat "$API_TOKEN_FILE" 2>/dev/null || true)"
+        if [ "$API_TLS" = 1 ]; then
+            d_str cert_pin "$(api_cert_pin)"
+            d_bool own_cert "$([ "$API_CERT" != "$AUTH_DIR/api.crt" ] && echo true || echo false)"
+        fi
+    fi
+}
+
+cmd_api_status() {
+    stage api-status
+    require_root
+    require_conf
+    api_data
+    ok
+}
+
+cmd_api_enable() {
+    stage api-enable
+    require_root
+    require_conf
+    [ "$INSTALL_METHOD" = systemd ] || fail bad_arg "REST API поддержан только для метода systemd"
+    [ -n "$API_LISTEN" ] || fail bad_arg "--api-listen обязателен"
+    local port=${API_LISTEN##*:} host=${API_LISTEN%:*}
+    valid_port "$port" || fail bad_arg "api-listen: порт 1-65535"
+    case "$host" in 127.*|localhost|"[::1]") ;; *) [ "$API_TLS" = 1 ] || fail bad_arg "вне loopback нужен TLS (--api-tls=1)" ;; esac
+    with_lock
+    api_token_ensure
+    if [ "$API_TLS" = 1 ]; then api_cert_ensure; fi
+    save_config
+    api_reload
+    case "$host" in 127.*|localhost|"[::1]") ;; *) firewall_open_port "$port" tcp ;; esac
+    api_data
+    d_bool restarted true
+    ok
+}
+
+cmd_api_disable() {
+    stage api-disable
+    require_root
+    require_conf
+    [ "$INSTALL_METHOD" = systemd ] || fail bad_arg "REST API поддержан только для метода systemd"
+    with_lock
+    local port
+    port=$(api_port)
+    API_LISTEN=""
+    save_config
+    api_reload
+    if [ -n "$port" ]; then firewall_close_port "$port" tcp; fi
+    api_data
+    d_bool restarted true
+    ok
+}
+
 cmd_uninstall() {
     stage uninstall
     require_root
@@ -1363,6 +1481,11 @@ parse_opts() {
             --kcp-acknodelay=*)
                 [[ "$v" =~ ^(true|false)$ ]] || fail bad_arg "--kcp-acknodelay: true | false"
                 kcp_opt "-kcp-acknodelay=$v" ;;
+            --api-listen=*)  API_LISTEN=$v; API_SET=1
+                             [ -z "$v" ] || valid_hostport "$v" || fail bad_arg "api-listen: host:port" ;;
+            --api-cert=*)    API_CERT=$v ;;
+            --api-key=*)     API_KEY=$v ;;
+            --api-tls=*)     API_TLS=$v; [[ "$v" =~ ^[01]$ ]] || fail bad_arg "api-tls: 0 | 1" ;;
             --tail=*)        TAIL=$v ;;
             --name=*)        NAME=$v; valid_name "$v" || fail bad_arg "name: латиница, цифры, . _ - (до 32)" ;;
             --target=*)      TARGET=$v; [[ "$v" =~ ^(freeturn|wg|all)$ ]] || fail bad_arg "target: freeturn | wg | all" ;;

@@ -282,6 +282,12 @@ func handleAccepted(ctx context.Context, logger logx.Logger, gate *access.Manage
 
 	var sess *access.Session
 	hello, data, err := clientsdb.AcceptClientID(dtlsConn, func(h clientsdb.Hello) (*clientsdb.Profile, error) {
+		if h.Mode == clientsdb.ModeQuery {
+			if gate == nil {
+				return nil, nil
+			}
+			return gate.Query(h)
+		}
 		s, admitErr := admitClient(cfg, gate, h)
 		if admitErr != nil {
 			return nil, admitErr
@@ -297,6 +303,11 @@ func handleAccepted(ctx context.Context, logger logx.Logger, gate *access.Manage
 	}
 	if err != nil {
 		logger.Warnf("Client ID from %s rejected: %v", conn.RemoteAddr(), err)
+		return
+	}
+
+	if hello.Mode == clientsdb.ModeQuery {
+		logger.Debugf("Access query answered: client=%s from=%s", hello.ID, conn.RemoteAddr())
 		return
 	}
 

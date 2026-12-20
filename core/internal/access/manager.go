@@ -284,6 +284,31 @@ func (m *Manager) Admit(h clientsdb.Hello) (*Session, error) {
 	return s, nil
 }
 
+// Query отвечает на запрос профиля без открытия сессии: ничего не привязывает и не занимает слот
+// устройства. Отказ приходит как *clientsdb.Denial с профилем, как и при Admit.
+func (m *Manager) Query(h clientsdb.Hello) (*clientsdb.Profile, error) {
+	info, ok := m.src.Get(h.ID)
+	if !ok {
+		return nil, &clientsdb.Denial{Reason: clientsdb.ReasonUnauthorized}
+	}
+	now := m.now()
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.stateLocked(h.ID)
+	m.syncLocked(st, info, now)
+
+	reason := lifecycleReason(info, st.used.Load(), now)
+	if reason == 0 {
+		reason = m.deviceReasonLocked(st, info, deviceKey(h.HWID), now)
+	}
+	profile := m.profileLocked(st, info, now)
+	if reason != 0 {
+		return nil, &clientsdb.Denial{Reason: reason, Profile: profile}
+	}
+	return profile, nil
+}
+
 // Profile возвращает текущий профиль подписки клиента для ответа в сессии.
 func (m *Manager) Profile(clientID string) (*clientsdb.Profile, bool) {
 	info, ok := m.src.Get(clientID)

@@ -41,6 +41,7 @@ import dev.freeturn.client.model.TunnelMode;
  */
 public final class ServerInstallActivity extends AppCompatActivity {
     private static final Pattern REPO = Pattern.compile("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$");
+    private static final int REST_PORT = 8443;
     private static final String[] OBF_PROFILES = {"rtpopus3", "rtpopus2", "rtpopus", "none"};
 
     private ActivityServerInstallBinding b;
@@ -322,6 +323,30 @@ public final class ServerInstallActivity extends AppCompatActivity {
 
     private void onInstalled(@NonNull AdminSettings ssh, @NonNull InstallOptions options,
                              @NonNull InstallerClient.InstallResult result) {
+        if (!b.enableApi.isChecked()) {
+            saveProfile(ssh, options, result, null);
+            return;
+        }
+        setBusy(true, getString(R.string.install_enabling_api));
+        InstallerTask.run(this, app, ssh.toBuilder().sshHostKey(hostKey).build(), options.repo(),
+                c -> c.apiEnable("0.0.0.0:" + REST_PORT, true), new AdminTask.Callback<InstallerClient.ApiInfo>() {
+                    @Override
+                    public void onSuccess(InstallerClient.ApiInfo api) {
+                        saveProfile(ssh, options, result, api);
+                    }
+
+                    @Override
+                    public void onError(@NonNull AdminException error) {
+                        // Сервер уже установлен: сохраняем профиль, а REST можно включить позже в «Управлении».
+                        saveProfile(ssh, options, result, null);
+                        Toast.makeText(ServerInstallActivity.this, R.string.install_api_failed, Toast.LENGTH_LONG).show();
+                    }
+                });
+    }
+
+    private void saveProfile(@NonNull AdminSettings ssh, @NonNull InstallOptions options,
+                             @NonNull InstallerClient.InstallResult result,
+                             @Nullable InstallerClient.ApiInfo api) {
         String host = options.host();
         String peerHost = host.indexOf(':') >= 0 && !host.startsWith("[") ? "[" + host + "]" : host;
         String obfProfile = text(b.obfProfile);
@@ -331,7 +356,7 @@ public final class ServerInstallActivity extends AppCompatActivity {
                 .clientId(result.owner.client.clientId)
                 .tunnelMode(TunnelMode.WG)
                 .wgConfig(result.owner.wgConfig)
-                .obfProfile("none".equals(obfProfile) ? "" : obfProfile)
+                .obfProfile(obfProfile)
                 .obfKey(result.obfKey)
                 .vkLinks(java.util.Collections.emptyList())
                 .admin(ssh.toBuilder().sshHostKey(hostKey).build());
@@ -343,7 +368,7 @@ public final class ServerInstallActivity extends AppCompatActivity {
                 if (first) {
                     app.settings().setSelectedServerId(saved.id());
                 }
-                runOnUiThread(() -> showDone(saved, result));
+                runOnUiThread(() -> showDone(saved, result, api, options.host()));
             } catch (IOException e) {
                 runOnUiThread(() -> {
                     setBusy(false, null);
@@ -353,13 +378,23 @@ public final class ServerInstallActivity extends AppCompatActivity {
         });
     }
 
-    private void showDone(@NonNull ServerProfile saved, @NonNull InstallerClient.InstallResult result) {
+    private void showDone(@NonNull ServerProfile saved, @NonNull InstallerClient.InstallResult result,
+                          @Nullable InstallerClient.ApiInfo api, @NonNull String host) {
         setBusy(false, getString(R.string.install_done_status));
         installed = true;
         b.install.setEnabled(false);
         String message = getString(R.string.install_done_message)
                 + (result.needsRestart ? "\n\n" + getString(R.string.install_done_restart) : "");
-        new MaterialAlertDialogBuilder(this)
+        Runnable showFinal = () -> showFinalDialog(saved, message);
+        if (api != null && api.enabled) {
+            RestApiDialog.show(this, host, api, showFinal);
+        } else {
+            showFinal.run();
+        }
+    }
+
+    private void showFinalDialog(@NonNull ServerProfile saved, @NonNull String message) {
+        MaterialAlertDialogBuilder done = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.install_done_title)
                 .setMessage(message)
                 .setCancelable(false)
@@ -367,8 +402,8 @@ public final class ServerInstallActivity extends AppCompatActivity {
                     startActivity(new Intent(this, ServerEditActivity.class)
                             .putExtra(ServerEditActivity.EXTRA_SERVER_ID, saved.id()));
                     finish();
-                })
-                .show();
+                });
+        done.show();
     }
 
     private void onKeyPicked(@Nullable Uri uri) {

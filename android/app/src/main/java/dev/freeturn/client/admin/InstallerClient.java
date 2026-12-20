@@ -31,6 +31,9 @@ public final class InstallerClient implements Closeable {
     private static final long SHORT_TIMEOUT_MS = 60_000;
     private static final long INSTALL_TIMEOUT_MS = 20 * 60_000;
     private static final String CODE_NOT_INSTALLED = "not_installed";
+    private static final java.util.regex.Pattern PATH = java.util.regex.Pattern.compile("^/[A-Za-z0-9._/-]+$");
+    private static final java.util.regex.Pattern LISTEN =
+            java.util.regex.Pattern.compile("^(\\[[0-9a-fA-F:]+\\]|[A-Za-z0-9.-]+):[0-9]{1,5}$");
 
     /** Что удалять при {@link #uninstall(Target)}. */
     public enum Target {
@@ -58,6 +61,40 @@ public final class InstallerClient implements Closeable {
             this.arch = arch;
             this.version = version;
             this.config = config;
+        }
+    }
+
+    /** Состояние REST API управления клиентами на сервере. */
+    public static final class ApiInfo {
+        public final boolean enabled;
+        public final String listen;
+        public final boolean tls;
+        public final String token;
+        public final String certPin;
+        /** Сервер был перезапущен установщиком (старые сессии разорваны). */
+        public final boolean restarted;
+        /** Сертификат выдан внешним центром (например Let's Encrypt): закрепление отпечатка не нужно. */
+        public final boolean ownCert;
+
+        ApiInfo(boolean enabled, String listen, boolean tls, String token, String certPin, boolean restarted,
+                boolean ownCert) {
+            this.enabled = enabled;
+            this.listen = listen;
+            this.tls = tls;
+            this.token = token;
+            this.certPin = certPin;
+            this.restarted = restarted;
+            this.ownCert = ownCert;
+        }
+
+        /** Порт из {@link #listen} либо -1. */
+        public int port() {
+            int i = listen.lastIndexOf(':');
+            try {
+                return i < 0 ? -1 : Integer.parseInt(listen.substring(i + 1));
+            } catch (NumberFormatException e) {
+                return -1;
+            }
         }
     }
 
@@ -125,6 +162,57 @@ public final class InstallerClient implements Closeable {
         JSONObject d = call("probe", Collections.emptyList(), SHORT_TIMEOUT_MS);
         return new Probe(d.optBoolean("installed"), d.optBoolean("running"), d.optInt("euid", -1),
                 d.optString("arch"), d.optString("version"), d.optJSONObject("config"));
+    }
+
+    @NonNull
+    public ApiInfo apiStatus() throws AdminException {
+        return parseApi(call("api-status", Collections.emptyList(), SHORT_TIMEOUT_MS));
+    }
+
+    /**
+     * Включает REST API: создаёт токен (и самоподписанный сертификат при {@code tls}), перезапускает службу.
+     *
+     * @param listen адрес {@code host:port}; вне loopback обязателен TLS
+     */
+    @NonNull
+    public ApiInfo apiEnable(@NonNull String listen, boolean tls) throws AdminException {
+        return apiEnable(listen, tls, null, null);
+    }
+
+    /**
+     * То же, но с готовым сертификатом на сервере (например Let's Encrypt).
+     *
+     * @param certPath путь к цепочке PEM либо {@code null} для самоподписанного
+     * @param keyPath  путь к приватному ключу PEM
+     */
+    @NonNull
+    public ApiInfo apiEnable(@NonNull String listen, boolean tls, @Nullable String certPath,
+                             @Nullable String keyPath) throws AdminException {
+        if (!LISTEN.matcher(listen).matches()) {
+            throw new AdminException(AdminException.Kind.INVALID, "api listen must be host:port");
+        }
+        List<String> args = new ArrayList<>(2);
+        args.add("--api-listen=" + listen);
+        args.add("--api-tls=" + (tls ? "1" : "0"));
+        if (certPath != null && keyPath != null) {
+            if (!PATH.matcher(certPath).matches() || !PATH.matcher(keyPath).matches()) {
+                throw new AdminException(AdminException.Kind.INVALID, "certificate path contains forbidden characters");
+            }
+            args.add("--api-cert=" + certPath);
+            args.add("--api-key=" + keyPath);
+        }
+        return parseApi(call("api-enable", args, SHORT_TIMEOUT_MS * 2));
+    }
+
+    @NonNull
+    public ApiInfo apiDisable() throws AdminException {
+        return parseApi(call("api-disable", Collections.emptyList(), SHORT_TIMEOUT_MS * 2));
+    }
+
+    @NonNull
+    private static ApiInfo parseApi(@NonNull JSONObject d) {
+        return new ApiInfo(d.optBoolean("enabled"), d.optString("listen"), d.optBoolean("tls"),
+                d.optString("token"), d.optString("cert_pin"), d.optBoolean("restarted"), d.optBoolean("own_cert"));
     }
 
     @NonNull
