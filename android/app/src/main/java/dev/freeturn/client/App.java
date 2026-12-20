@@ -7,7 +7,10 @@ import androidx.appcompat.app.AppCompatDelegate;
 
 import com.google.android.material.color.DynamicColors;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -26,6 +29,7 @@ import dev.freeturn.client.vpn.Notifications;
  */
 public final class App extends Application {
     private static final String KEYSTORE_ALIAS = "freeturn.servers.v1";
+    private static final String INSTALLER_ASSET = "freeturn-install.sh";
 
     private final ExecutorService io = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "freeturn-io");
@@ -37,6 +41,7 @@ public final class App extends Application {
     private volatile ServerRepository servers;
     private volatile CoreBridge core;
     private volatile CaptchaHost captcha;
+    private volatile byte[] installerScript;
     private final ConnectionStore connection = new ConnectionStore();
     private final LogBuffer logs = new LogBuffer();
 
@@ -112,6 +117,29 @@ public final class App extends Application {
             }
         }
         return c;
+    }
+
+    /** Скрипт установки сервера, поставляемый в assets (копия {@code core/scripts/install.sh}). */
+    @NonNull
+    public byte[] installerScript() throws IOException {
+        byte[] script = installerScript;
+        if (script == null) {
+            synchronized (this) {
+                if (installerScript == null) {
+                    try (InputStream in = getAssets().open(INSTALLER_ASSET)) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream(128 * 1024);
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                        }
+                        installerScript = out.toByteArray();
+                    }
+                }
+                script = installerScript;
+            }
+        }
+        return script;
     }
 
     @NonNull

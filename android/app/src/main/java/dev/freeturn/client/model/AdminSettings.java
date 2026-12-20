@@ -31,6 +31,7 @@ public final class AdminSettings {
     private final String apiUrl;
     private final String apiToken;
     private final String apiCertPin;
+    private final boolean managed;
 
     private AdminSettings(Builder b) {
         transport = b.transport;
@@ -47,6 +48,7 @@ public final class AdminSettings {
         apiUrl = b.apiUrl;
         apiToken = b.apiToken;
         apiCertPin = b.apiCertPin;
+        managed = b.managed;
     }
 
     public Transport transport() { return transport; }
@@ -65,6 +67,11 @@ public final class AdminSettings {
     public String apiToken() { return apiToken; }
     /** Закреплённый SHA-256 сертификата API (hex); пусто - только системные корни. */
     public String apiCertPin() { return apiCertPin; }
+    /**
+     * Сервер установлен приложением через scripts/install.sh: клиенты (WireGuard-пиры) создаются и удаляются
+     * установщиком, а лимиты накладываются поверх через {@code server clients}.
+     */
+    public boolean managed() { return managed; }
 
     @NonNull
     public Builder toBuilder() {
@@ -72,7 +79,7 @@ public final class AdminSettings {
                 .transport(transport).sshHost(sshHost).sshPort(sshPort).sshUser(sshUser).sshAuth(sshAuth)
                 .sshPassword(sshPassword).sshPrivateKey(sshPrivateKey).sshPassphrase(sshPassphrase)
                 .sshHostKey(sshHostKey).remoteBinary(remoteBinary).clientsFile(clientsFile)
-                .apiUrl(apiUrl).apiToken(apiToken).apiCertPin(apiCertPin);
+                .apiUrl(apiUrl).apiToken(apiToken).apiCertPin(apiCertPin).managed(managed);
     }
 
     public static Builder builder() {
@@ -94,6 +101,7 @@ public final class AdminSettings {
         private String apiUrl = "";
         private String apiToken = "";
         private String apiCertPin = "";
+        private boolean managed;
 
         public Builder transport(Transport v) { transport = v; return this; }
         public Builder sshHost(String v) { sshHost = v; return this; }
@@ -109,6 +117,7 @@ public final class AdminSettings {
         public Builder apiUrl(String v) { apiUrl = v; return this; }
         public Builder apiToken(String v) { apiToken = v; return this; }
         public Builder apiCertPin(String v) { apiCertPin = v; return this; }
+        public Builder managed(boolean v) { managed = v; return this; }
 
         public AdminSettings build() {
             return new AdminSettings(this);

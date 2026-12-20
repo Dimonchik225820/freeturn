@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_clients" android:title="@string/action_open_admin" />
+    <item android:id="@+id/menu_access" android:title="@string/admin_tab_access" />
+    <item android:id="@+id/menu_manage" android:title="@string/admin_tab_manage" />
+    <item android:id="@+id/menu_remove" android:title="@string/admin_remove_action" />
+</menu>

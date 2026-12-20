@@ -39,7 +39,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="freeturn" android:host="import" />
+                <data android:scheme="freeturn" />
             </intent-filter>
         </activity>
 
@@ -47,6 +47,17 @@
             android:name=".ui.ServerEditActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.ServerAdminActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.ServerInstallActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.ServerManageActivity"
+            android:exported="false" />
         <activity
             android:name=".ui.AdminClientsActivity"
             android:exported="false" />

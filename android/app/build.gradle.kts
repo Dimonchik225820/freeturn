@@ -35,6 +35,9 @@ android {
         targetSdk = 36
         versionName = appVersionName
         versionCode = appVersionCode
+        // Репозиторий релизов (owner/repo), откуда установщик скачивает серверный бинарник; CI передаёт свой.
+        val releaseRepo = providers.gradleProperty("releaseRepo").getOrElse("")
+        buildConfigField("String", "RELEASE_REPO", "\"$releaseRepo\"")
     }
 
     splits {
@@ -115,6 +118,18 @@ if (providers.gradleProperty("freeturnSkipAarCheck").map(String::toBoolean).getO
     tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }.configureEach {
         enabled = false
     }
+}
+
+// Единственный источник установщика сервера - ../core/scripts/install.sh; в приложение он попадает как asset.
+// Если рядом нет каталога core (сборка только папки android), используется закоммиченная копия.
+val installerScript = layout.projectDirectory.file("../../core/scripts/install.sh")
+val syncInstallerScript = tasks.register<Copy>("syncInstallerScript") {
+    from(installerScript)
+    into(layout.projectDirectory.dir("src/main/assets"))
+    rename { "freeturn-install.sh" }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(syncInstallerScript)
 }
 
 // REST-тесты поднимают com.sun.net.httpserver (модуль jdk.httpserver), которого нет в classpath

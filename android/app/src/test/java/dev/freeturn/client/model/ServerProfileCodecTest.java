@@ -21,7 +21,7 @@ public class ServerProfileCodecTest {
                 .tunnelMode(TunnelMode.AWG).wgConfig("[Interface]\nPrivateKey = x\n").mtu(1380).streams(8)
                 .obfProfile("rtpopus3").obfKey("ab".repeat(32))
                 .admin(AdminSettings.builder().transport(AdminSettings.Transport.REST)
-                        .apiUrl("https://srv:8443").apiToken("t".repeat(40)).apiCertPin("aa:bb")
+                        .apiUrl("https://srv:8443").apiToken("t".repeat(40)).apiCertPin("aa:bb").managed(true)
                         .sshHost("h").sshPort(2222).sshUser("admin").sshAuth(AdminSettings.SshAuth.PASSWORD)
                         .sshPassword("pw").build())
                 .build();
@@ -45,6 +45,7 @@ public class ServerProfileCodecTest {
         assertEquals(AdminSettings.Transport.REST, a.transport());
         assertEquals("https://srv:8443", a.apiUrl());
         assertEquals("aa:bb", a.apiCertPin());
+        assertTrue(a.managed());
         assertEquals(2222, a.sshPort());
         assertEquals(AdminSettings.SshAuth.PASSWORD, a.sshAuth());
         assertEquals("pw", a.sshPassword());

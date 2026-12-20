@@ -23,6 +23,12 @@ interface SshExecutor extends Closeable {
     @NonNull
     Result exec(@NonNull String command) throws AdminException;
 
+    /** Выполняет команду с собственным лимитом времени (установка и обновление занимают минуты). */
+    @NonNull
+    default Result exec(@NonNull String command, long timeoutMs) throws AdminException {
+        return exec(command);
+    }
+
     @Override
     void close();
 }

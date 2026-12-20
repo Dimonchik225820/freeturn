@@ -2,6 +2,4 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item android:id="@+id/action_save" android:icon="@drawable/ic_check_circle_24" android:title="@string/action_save" app:showAsAction="always" />
-    <item android:id="@+id/action_admin" android:title="@string/action_open_admin" app:showAsAction="never" />
-    <item android:id="@+id/action_test_admin" android:title="@string/action_test_admin" app:showAsAction="never" />
 </menu>

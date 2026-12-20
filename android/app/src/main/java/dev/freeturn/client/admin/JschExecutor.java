@@ -41,7 +41,13 @@ final class JschExecutor implements SshExecutor {
 
     @NonNull
     @Override
-    public synchronized Result exec(@NonNull String command) throws AdminException {
+    public Result exec(@NonNull String command) throws AdminException {
+        return exec(command, EXEC_TIMEOUT_MS);
+    }
+
+    @NonNull
+    @Override
+    public synchronized Result exec(@NonNull String command, long timeoutMs) throws AdminException {
         ensureConnected();
         ChannelExec channel = null;
         try {
@@ -53,7 +59,7 @@ final class JschExecutor implements SshExecutor {
             channel.setOutputStream(out);
             channel.setErrStream(err);
             channel.connect(CONNECT_TIMEOUT_MS);
-            long deadline = System.nanoTime() + EXEC_TIMEOUT_MS * 1_000_000L;
+            long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
             while (!channel.isClosed()) {
                 if (System.nanoTime() > deadline) {
                     throw new AdminException(AdminException.Kind.NETWORK, "Command timed out");

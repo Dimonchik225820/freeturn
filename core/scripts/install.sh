@@ -52,9 +52,18 @@ WG_MTU=1280                    # = tunnel.DefaultMTU клиента
 CLIENT_LISTEN="127.0.0.1:9000" # = -listen клиента по умолчанию, Endpoint клиентского WG
 SYSCTL_FILE="/etc/sysctl.d/99-free-turn-proxy.conf"
 
+# Репозиторий релизов. FT_REPO (env или install.conf) позволяет ставить сборки форка; значение попадает в
+# install.conf, который source-ится, поэтому формат owner/repo проверяется жёстко.
+_FT_ENV_REPO="${FT_REPO:-}"
 REPO="hackdiaz-dev/free-turn-proxy"
 IMAGE="ghcr.io/$REPO"
 RELEASES_URL="https://github.com/$REPO/releases"
+use_repo() {
+    [[ "$1" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || fail bad_arg "repo: ожидается owner/repo"
+    REPO=$1
+    IMAGE="ghcr.io/$REPO"
+    RELEASES_URL="https://github.com/$REPO/releases"
+}
 
 # Material Design 3 + ANSI fallback
 MD_PRIMARY="#D0BCFF"
@@ -549,8 +558,13 @@ share_fingerprint() { printf '%s|' "$BACKEND" "$PUBLIC_HOST" "$LISTEN_PORT" "$PR
 
 # shellcheck disable=SC1090
 load_config() {
+    if [ -f "$CONF_FILE" ]; then
+        # shellcheck disable=SC1090
+        . "$CONF_FILE"
+    fi
+    # Приоритет: env > install.conf > встроенный репозиторий.
+    use_repo "${_FT_ENV_REPO:-${FT_REPO:-$REPO}}"
     [ -f "$CONF_FILE" ] || return 0
-    . "$CONF_FILE"
     PREV_LISTEN_PORT="$LISTEN_PORT"
     PREV_SHARE="$(share_fingerprint)"
 }
@@ -563,6 +577,7 @@ BACKEND="$BACKEND"
 CONNECT="$CONNECT"
 PUBLIC_HOST="$PUBLIC_HOST"
 VERSION="$VERSION"
+FT_REPO="$REPO"
 PROXY_MODE="$PROXY_MODE"
 LISTEN_PORT="$LISTEN_PORT"
 WG_PORT="$WG_PORT"

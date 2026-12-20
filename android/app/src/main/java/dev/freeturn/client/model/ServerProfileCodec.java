@@ -91,6 +91,7 @@ public final class ServerProfileCodec {
         o.put("apiUrl", a.apiUrl());
         o.put("apiToken", a.apiToken());
         o.put("apiPin", a.apiCertPin());
+        o.put("managed", a.managed());
         return o;
     }
 
@@ -111,6 +112,7 @@ public final class ServerProfileCodec {
                 .apiUrl(o.optString("apiUrl"))
                 .apiToken(o.optString("apiToken"))
                 .apiCertPin(o.optString("apiPin"))
+                .managed(o.optBoolean("managed", false))
                 .build();
     }
 

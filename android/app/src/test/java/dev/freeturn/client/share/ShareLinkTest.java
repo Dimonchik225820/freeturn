@@ -76,4 +76,32 @@ public class ShareLinkTest {
     public void ignoresTrailingQueryParameters() throws Exception {
         assertEquals("Work", ShareLink.decode(ShareLink.encode(profile()) + "&utm=1").name());
     }
+
+    /** Ссылки, выданные настоящим scripts/install.sh (freeturn_uri). */
+    private static final String INSTALLER_UDP = "freeturn://eyJ2IjoxLCJwcm92aWRlciI6InZrIiwicGVlciI6IjIwMy4wLjExMy43OjU2MDAwIiwib2JmIjoicnRwb3B1czMiLCJrZXkiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIiwiY2lkIjoiMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYiLCJuYW1lIjoiYWxpY2UiLCJ3ZyI6IltJbnRlcmZhY2VdXG5Qcml2YXRlS2V5ID0gS0VZXG5BZGRyZXNzID0gMTAuMTMuMTMuMi8zMlxuXG5bUGVlcl1cblB1YmxpY0tleSA9IFBVQlxuRW5kcG9pbnQgPSAxMjcuMC4wLjE6OTAwMCJ9";
+    private static final String INSTALLER_TCP = "freeturn://eyJ2IjoxLCJwcm92aWRlciI6InZrIiwicGVlciI6IjIwMy4wLjExMy43OjU2MDAwIiwibW9kZSI6InRjcCIsImNpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmIiwibmFtZSI6ImJvYiJ9";
+
+    @Test
+    public void decodesInstallerLink() throws Exception {
+        assertTrue(ShareLink.looksLikeLink(INSTALLER_UDP));
+        ServerProfile p = ShareLink.decode(INSTALLER_UDP);
+        assertEquals("alice", p.name());
+        assertEquals("203.0.113.7:56000", p.peer());
+        assertEquals("0123456789abcdef0123456789abcdef", p.clientId());
+        assertEquals("rtpopus3", p.obfProfile());
+        assertEquals(64, p.obfKey().length());
+        assertTrue(p.wgConfig().startsWith("[Interface]\nPrivateKey = KEY"));
+        assertTrue(p.wgConfig().contains("Endpoint = 127.0.0.1:9000"));
+        assertTrue(p.vkLinks().isEmpty());
+    }
+
+    @Test
+    public void rejectsInstallerLinkForTcpMode() {
+        try {
+            ShareLink.decode(INSTALLER_TCP);
+            fail("tcp mode must be rejected");
+        } catch (ShareLink.ParseException expected) {
+            assertTrue(expected.getMessage().contains("tcp"));
+        }
+    }
 }

@@ -30,6 +30,7 @@ import dev.freeturn.client.vpn.TunnelService;
 public final class MainActivity extends AppCompatActivity {
     private static final String TAG_HOME = "home";
     private static final String TAG_SERVERS = "servers";
+    private static final String TAG_ADMIN = "admin";
     private static final String TAG_SETTINGS = "settings";
 
     private ActivityMainBinding binding;
@@ -64,6 +65,8 @@ public final class MainActivity extends AppCompatActivity {
                 show(TAG_HOME);
             } else if (id == R.id.nav_servers) {
                 show(TAG_SERVERS);
+            } else if (id == R.id.nav_admin) {
+                show(TAG_ADMIN);
             } else if (id == R.id.nav_settings) {
                 show(TAG_SETTINGS);
             } else {
@@ -121,6 +124,9 @@ public final class MainActivity extends AppCompatActivity {
         switch (tag) {
             case TAG_SERVERS:
                 next = new ServersFragment();
+                break;
+            case TAG_ADMIN:
+                next = new AdminFragment();
                 break;
             case TAG_SETTINGS:
                 next = new SettingsFragment();

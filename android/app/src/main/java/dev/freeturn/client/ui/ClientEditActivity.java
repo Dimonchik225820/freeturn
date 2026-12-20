@@ -24,9 +24,11 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 
 import dev.freeturn.client.App;
+import dev.freeturn.client.BuildConfig;
 import dev.freeturn.client.R;
 import dev.freeturn.client.admin.AdminClient;
 import dev.freeturn.client.admin.AdminException;
+import dev.freeturn.client.admin.InstallerClient;
 import dev.freeturn.client.databinding.ActivityClientEditBinding;
 import dev.freeturn.client.databinding.DialogInputBinding;
 import dev.freeturn.client.model.ClientPatch;
@@ -52,6 +54,11 @@ public final class ClientEditActivity extends AppCompatActivity {
     @Nullable private Instant expiry;
     private ResetPeriod resetPeriod = ResetPeriod.NEVER;
     private boolean busy;
+    /** Сервер установлен из приложения: клиентов (и их WireGuard-пиры) создаёт установщик. */
+    private boolean managed;
+    /** Клиент, уже созданный установщиком, но ещё без применённых лимитов (повтор после сбоя). */
+    @Nullable private String createdManagedId;
+    @Nullable private String loadedName;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -64,6 +71,9 @@ public final class ClientEditActivity extends AppCompatActivity {
             finish();
             return;
         }
+        ServerProfile serverProfile = app.servers().get(serverId);
+        managed = serverProfile != null && serverProfile.admin() != null && serverProfile.admin().managed()
+                && serverProfile.admin().transport() == dev.freeturn.client.model.AdminSettings.Transport.SSH;
         b = ActivityClientEditBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
         InsetsUtil.applyBottom(b.scroll);
@@ -83,6 +93,10 @@ public final class ClientEditActivity extends AppCompatActivity {
         b.clientId.setEnabled(!existing);
         b.idLayout.setEndIconVisible(!existing);
         b.idLayout.setEndIconOnClickListener(v -> b.clientId.setText(Hex.randomClientId()));
+        if (managed && !existing) {
+            // Идентификатор выдаёт установщик вместе с WireGuard-пиром.
+            b.idLayout.setVisibility(View.GONE);
+        }
 
         String[] labels = {getString(R.string.reset_never), getString(R.string.reset_daily),
                 getString(R.string.reset_weekly), getString(R.string.reset_monthly)};
@@ -170,6 +184,7 @@ public final class ClientEditActivity extends AppCompatActivity {
     }
 
     private void populate(@NonNull ClientView c) {
+        loadedName = c.name();
         b.name.setText(c.name());
         b.clientId.setText(c.id());
         b.comment.setText(c.comment());
@@ -272,6 +287,14 @@ public final class ClientEditActivity extends AppCompatActivity {
         if (busy) {
             return;
         }
+        ServerProfile server = app.servers().get(serverId);
+        if (server == null) {
+            return;
+        }
+        if (clientId == null && managed) {
+            saveManagedNew(server);
+            return;
+        }
         final String id = clientId != null ? clientId : text(b.clientId).toLowerCase(java.util.Locale.ROOT);
         if (clientId == null && !Hex.isClientId(id)) {
             b.idLayout.setError(getString(R.string.edit_err_client_id));
@@ -279,11 +302,15 @@ public final class ClientEditActivity extends AppCompatActivity {
         }
         b.idLayout.setError(null);
         ClientPatch patch = readPatch();
-        ServerProfile server = app.servers().get(serverId);
-        if (patch == null || server == null) {
+        if (patch == null) {
             return;
         }
         final boolean creating = clientId == null;
+        applyPatch(server, id, patch, creating);
+    }
+
+    private void applyPatch(@NonNull ServerProfile server, @NonNull String id, @NonNull ClientPatch patch,
+                            boolean creating) {
         setBusy(true);
         AdminTask.run(this, app, server,
                 c -> creating ? c.createClient(id, patch) : c.updateClient(id, patch),
@@ -298,7 +325,42 @@ public final class ClientEditActivity extends AppCompatActivity {
                     @Override
                     public void onError(@NonNull AdminException error) {
                         setBusy(false);
-                        AdminTask.showError(ClientEditActivity.this, app, serverId, error, ClientEditActivity.this::save);
+                        AdminTask.showError(ClientEditActivity.this, app, serverId, error,
+                                ClientEditActivity.this::save);
+                    }
+                });
+    }
+
+    /** Создание клиента на установленном сервере: пир и идентификатор выдаёт установщик, лимиты применяются следом. */
+    private void saveManagedNew(@NonNull ServerProfile server) {
+        String name = text(b.name);
+        if (!InstallerClient.isValidName(name)) {
+            b.name.setError(getString(R.string.client_err_managed_name));
+            return;
+        }
+        b.name.setError(null);
+        ClientPatch patch = readPatch();
+        if (patch == null) {
+            return;
+        }
+        if (createdManagedId != null) {
+            applyPatch(server, createdManagedId, patch, false);
+            return;
+        }
+        setBusy(true);
+        InstallerTask.run(this, app, server.admin(), BuildConfig.RELEASE_REPO, c -> c.clientAdd(name),
+                new AdminTask.Callback<InstallerClient.ClientConfig>() {
+                    @Override
+                    public void onSuccess(InstallerClient.ClientConfig value) {
+                        createdManagedId = value.client.clientId;
+                        applyPatch(server, createdManagedId, patch, false);
+                    }
+
+                    @Override
+                    public void onError(@NonNull AdminException error) {
+                        setBusy(false);
+                        AdminTask.showError(ClientEditActivity.this, app, serverId, error,
+                                ClientEditActivity.this::save);
                     }
                 });
     }
@@ -349,10 +411,7 @@ public final class ClientEditActivity extends AppCompatActivity {
         }
         final String id = clientId;
         setBusy(true);
-        AdminTask.run(this, app, server, c -> {
-            c.deleteClient(id);
-            return Boolean.TRUE;
-        }, new AdminTask.Callback<Boolean>() {
+        AdminTask.Callback<Boolean> done = new AdminTask.Callback<Boolean>() {
             @Override
             public void onSuccess(Boolean value) {
                 setBusy(false);
@@ -364,7 +423,42 @@ public final class ClientEditActivity extends AppCompatActivity {
                 setBusy(false);
                 AdminTask.showError(ClientEditActivity.this, app, serverId, error, ClientEditActivity.this::delete);
             }
+        };
+        if (!managed) {
+            deleteViaAdmin(server, id, done);
+            return;
+        }
+        // Клиент установщика удаляется вместе с WireGuard-пиром; иначе — обычное удаление записи.
+        InstallerTask.run(this, app, server.admin(), BuildConfig.RELEASE_REPO, c -> {
+            InstallerClient.ClientInfo info = c.findByClientId(id);
+            if (info == null) {
+                return Boolean.FALSE;
+            }
+            c.clientRemove(info.name);
+            return Boolean.TRUE;
+        }, new AdminTask.Callback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean removed) {
+                if (removed) {
+                    done.onSuccess(Boolean.TRUE);
+                } else {
+                    deleteViaAdmin(server, id, done);
+                }
+            }
+
+            @Override
+            public void onError(@NonNull AdminException error) {
+                done.onError(error);
+            }
         });
+    }
+
+    private void deleteViaAdmin(@NonNull ServerProfile server, @NonNull String id,
+                                @NonNull AdminTask.Callback<Boolean> callback) {
+        AdminTask.run(this, app, server, c -> {
+            c.deleteClient(id);
+            return Boolean.TRUE;
+        }, callback);
     }
 
     /**
@@ -376,9 +470,34 @@ public final class ClientEditActivity extends AppCompatActivity {
         if (server == null || clientId == null) {
             return;
         }
+        if (!managed || loadedName == null || !InstallerClient.isValidName(loadedName)) {
+            showShareDialog(server, server.wgConfig());
+            return;
+        }
+        // У клиента установщика собственный WireGuard-пир: берём его конфиг, а не конфиг владельца.
+        final String name = loadedName;
+        setBusy(true);
+        InstallerTask.run(this, app, server.admin(), BuildConfig.RELEASE_REPO, c -> c.clientConf(name),
+                new AdminTask.Callback<InstallerClient.ClientConfig>() {
+                    @Override
+                    public void onSuccess(InstallerClient.ClientConfig value) {
+                        setBusy(false);
+                        showShareDialog(server, value.wgConfig.isEmpty() ? server.wgConfig() : value.wgConfig);
+                    }
+
+                    @Override
+                    public void onError(@NonNull AdminException error) {
+                        setBusy(false);
+                        AdminTask.showError(ClientEditActivity.this, app, serverId, error,
+                                ClientEditActivity.this::share);
+                    }
+                });
+    }
+
+    private void showShareDialog(@NonNull ServerProfile server, @NonNull String initialWg) {
         DialogInputBinding d = DialogInputBinding.inflate(LayoutInflater.from(this));
         d.inputLayout.setHint(getString(R.string.client_share_wg_hint));
-        d.input.setText(server.wgConfig());
+        d.input.setText(initialWg);
         d.input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         d.input.setTypeface(android.graphics.Typeface.MONOSPACE);

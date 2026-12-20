@@ -94,7 +94,8 @@ jobs:
           chmod +x gradlew
           VERSION="${GITHUB_REF_NAME#v}"
           ./gradlew --no-daemon testReleaseUnitTest assembleRelease \
-            -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER"
+            -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER" \
+            -PreleaseRepo="$GITHUB_REPOSITORY"
 
       - name: Collect APKs
         run: |
@@ -130,12 +131,18 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: |
+          # Имена файлов и checksums.txt - контракт scripts/install.sh (server_asset, binary_ensure).
           mkdir -p ../out
-          for arch in amd64 arm64; do
-            GOOS=linux GOARCH=$arch go build -trimpath \
+          build() { # asset GOARCH [GOARM]
+            GOOS=linux GOARCH=$2 GOARM=${3:-} go build -trimpath \
               -ldflags "-s -w -checklinkname=0 -X main.version=${GITHUB_REF_NAME}" \
-              -o "../out/free-turn-server-linux-$arch" ./cmd/server
-          done
+              -o "../out/$1" ./cmd/server
+          }
+          build server-linux-amd64 amd64
+          build server-linux-arm64 arm64
+          build server-linux-armv7 arm 7
+          build server-linux-386 386
+          build server-linux-riscv64 riscv64
 
       - uses: actions/upload-artifact@v7.0.1
         with:
@@ -155,7 +162,7 @@ jobs:
 
       - name: Checksums
         working-directory: dist
-        run: sha256sum * > SHA256SUMS
+        run: sha256sum * > checksums.txt
 
       - uses: softprops/action-gh-release@v2.3.2
         with:
