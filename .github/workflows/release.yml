@@ -93,7 +93,7 @@ jobs:
         run: |
           chmod +x gradlew
           VERSION="${GITHUB_REF_NAME#v}"
-          ./gradlew --no-daemon testReleaseUnitTest assembleRelease \
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease \
             -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER" \
             -PreleaseRepo="$GITHUB_REPOSITORY"
 
