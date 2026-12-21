@@ -27,6 +27,7 @@ import dev.freeturn.client.App;
 import dev.freeturn.client.R;
 import dev.freeturn.client.databinding.ActivityVkLoginBinding;
 import dev.freeturn.client.util.VkCookies;
+import dev.freeturn.client.vk.VkOAuth;
 import dev.freeturn.client.vpn.ConnectionState;
 import dev.freeturn.client.vpn.PhysicalNetwork;
 
@@ -35,6 +36,9 @@ import dev.freeturn.client.vpn.PhysicalNetwork;
  * привязан к физической сети, чтобы страница входа открывалась в обход собственного туннеля.
  */
 public final class VkLoginActivity extends AppCompatActivity {
+    /** Нужен ещё и токен для создания звонков (авто-режим): после входа открывается страница выдачи прав. */
+    public static final String EXTRA_REQUEST_TOKEN = "request_token";
+
     private static final String LOGIN_URL = "https://id.vk.ru/account/";
     private static final String[] COOKIE_URLS = {
             "https://id.vk.com", "https://vk.com", "https://login.vk.com", "https://id.vk.ru",
@@ -46,6 +50,8 @@ public final class VkLoginActivity extends AppCompatActivity {
     private ConnectivityManager cm;
     private boolean bound;
     private boolean finished;
+    private boolean requestToken;
+    private boolean tokenCaptured;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -53,6 +59,7 @@ public final class VkLoginActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
         app = App.of(this);
+        requestToken = getIntent().getBooleanExtra(EXTRA_REQUEST_TOKEN, false);
         cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         b = ActivityVkLoginBinding.inflate(getLayoutInflater());
         setContentView(b.getRoot());
@@ -83,6 +90,9 @@ public final class VkLoginActivity extends AppCompatActivity {
         b.web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (captureToken(request.getUrl().toString())) {
+                    return true;
+                }
                 return !"https".equals(request.getUrl().getScheme());
             }
 
@@ -99,7 +109,9 @@ public final class VkLoginActivity extends AppCompatActivity {
 
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                checkSession();
+                if (!captureToken(url)) {
+                    checkSession();
+                }
             }
 
             @Override
@@ -159,7 +171,10 @@ public final class VkLoginActivity extends AppCompatActivity {
             }
             final boolean success = ok;
             runOnUiThread(() -> {
-                if (success) {
+                if (success && requestToken) {
+                    // Сессия есть: просим у VK права на звонки. Токен придёт в адресе перенаправления.
+                    b.web.loadUrl(VkOAuth.AUTH_URL);
+                } else if (success) {
                     Toast.makeText(this, R.string.vk_login_done, Toast.LENGTH_SHORT).show();
                     finish();
                 } else {
@@ -169,6 +184,39 @@ public final class VkLoginActivity extends AppCompatActivity {
                 }
             });
         });
+    }
+
+    /** @return true, если адрес был перенаправлением с токеном (оно обработано и дальше страницу открывать не нужно) */
+    private boolean captureToken(@Nullable String url) {
+        if (!requestToken || url == null || tokenCaptured) {
+            return tokenCaptured;
+        }
+        String token = VkOAuth.extractToken(url);
+        if (token == null) {
+            return false;
+        }
+        tokenCaptured = true;
+        b.progress.setVisibility(View.VISIBLE);
+        app.io().execute(() -> {
+            boolean ok = true;
+            try {
+                app.vkToken().save(token);
+            } catch (java.io.IOException e) {
+                ok = false;
+            }
+            final boolean success = ok;
+            runOnUiThread(() -> {
+                if (success) {
+                    Toast.makeText(this, R.string.vk_token_done, Toast.LENGTH_SHORT).show();
+                    finish();
+                } else {
+                    tokenCaptured = false;
+                    b.progress.setVisibility(View.GONE);
+                    Toast.makeText(this, R.string.vk_token_failed, Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+        return true;
     }
 
     private void cancel() {

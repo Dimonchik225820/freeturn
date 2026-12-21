@@ -99,6 +99,7 @@ HAS_GUM=0
 NONINTERACTIVE=0
 ACTION=""
 FORCE_UPDATE=0
+VERSION_EXPLICIT=0
 LOCAL_BIN=""
 PURGE=0
 TARGET="all"
@@ -615,6 +616,8 @@ validate_config() {
         if [ "$FORCE_UPDATE" = 1 ]; then VERSION=latest
         else [ -x "$BIN" ] || fail bad_arg "version=local: нет $BIN - залейте его через --bin"; fi
     fi
+    # Обновление без явной --version идёт на последний релиз, а не на версию, зафиксированную при установке.
+    if [ "$FORCE_UPDATE" = 1 ] && [ "$VERSION_EXPLICIT" = 0 ] && [ -z "$LOCAL_BIN" ]; then VERSION=latest; fi
     [ -z "$LOCAL_BIN" ] || [ -f "$LOCAL_BIN" ] || fail bad_arg "bin: нет файла $LOCAL_BIN"
     valid_kcp "$KCP_ARGS"                         || fail bad_arg "kcp: неверные параметры"
     valid_port "$FT_WEB_PORT"                     || fail bad_arg "web-port: 1-65535"
@@ -1470,7 +1473,7 @@ parse_opts() {
             --mode=*)        PROXY_MODE=$v ;;
             --obf-profile=*) OBF_PROFILE=$v ;;
             --obf-key=*)     OBF_KEY=$v; valid_hex64 "$v" || fail bad_arg "obf-key: 64 hex-символа" ;;
-            --version=*)     VERSION=$v ;;
+            --version=*)     VERSION=$v; VERSION_EXPLICIT=1 ;;
             --bin=*)         LOCAL_BIN=$v; VERSION=local ;;
             --web-port=*)    FT_WEB_PORT=$v ;;
             --web-ttl=*)     FT_WEB_TTL=$v ;;

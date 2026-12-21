@@ -54,6 +54,9 @@ public final class SettingsFragment extends Fragment {
         binding.rowVk.title.setText(R.string.settings_vk);
         binding.rowVk.row.setOnClickListener(v -> vkAccount());
 
+        binding.switchAutoCalls.setChecked(app.settings().autoCalls());
+        binding.switchAutoCalls.setOnCheckedChangeListener((b, checked) -> onAutoCallsToggled(checked));
+
         binding.rowBattery.title.setText(R.string.settings_battery);
         binding.rowBattery.summary.setText(R.string.settings_battery_summary);
         binding.rowBattery.row.setOnClickListener(v -> openBatterySettings());
@@ -79,9 +82,42 @@ public final class SettingsFragment extends Fragment {
         if (binding == null) {
             return;
         }
+        if (app.settings().autoCalls() && !app.vkToken().has()) {
+            // Вход отменён или токен не выдан: авто-режим без токена работать не может.
+            app.settings().setAutoCalls(false);
+        }
+        if (binding.switchAutoCalls.isChecked() != app.settings().autoCalls()) {
+            binding.switchAutoCalls.setChecked(app.settings().autoCalls());
+        }
         binding.rowTheme.summary.setText(themeLabel(app.settings().themeMode()));
         binding.rowVk.summary.setText(app.core().hasVkSession()
                 ? R.string.settings_vk_signed_in : R.string.settings_vk_signed_out);
+    }
+
+    /** Включение требует осознанного согласия (риск для аккаунта) и токена VK; отмена возвращает переключатель назад. */
+    private void onAutoCallsToggled(boolean checked) {
+        if (!checked) {
+            app.settings().setAutoCalls(false);
+            return;
+        }
+        if (app.settings().autoCalls()) {
+            return;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.auto_calls_risk_title)
+                .setMessage(R.string.auto_calls_risk_message)
+                .setPositiveButton(R.string.auto_calls_risk_accept, (d, w) -> enableAutoCalls())
+                .setNegativeButton(android.R.string.cancel, (d, w) -> binding.switchAutoCalls.setChecked(false))
+                .setOnCancelListener(d -> binding.switchAutoCalls.setChecked(false))
+                .show();
+    }
+
+    private void enableAutoCalls() {
+        app.settings().setAutoCalls(true);
+        if (!app.vkToken().has()) {
+            startActivity(new Intent(requireContext(), VkLoginActivity.class)
+                    .putExtra(VkLoginActivity.EXTRA_REQUEST_TOKEN, true));
+        }
     }
 
     private int themeLabel(int mode) {
@@ -126,6 +162,8 @@ public final class SettingsFragment extends Fragment {
                 .setPositiveButton(R.string.settings_vk_signout, (d, w) -> app.io().execute(() -> {
                     try {
                         app.core().clearVkSession();
+                        app.vkToken().clear();
+                        app.settings().setAutoCalls(false);
                         new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                                 android.webkit.CookieManager.getInstance().removeAllCookies(null));
                     } catch (Exception ignored) {

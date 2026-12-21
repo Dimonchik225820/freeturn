@@ -21,6 +21,7 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -38,7 +39,13 @@ import dev.freeturn.client.model.AccessAdvisor;
 import dev.freeturn.client.model.AccessInfo;
 import dev.freeturn.client.model.AccessProfile;
 import dev.freeturn.client.model.ServerProfile;
+import dev.freeturn.client.data.PrefsCallLedger;
 import dev.freeturn.client.ui.Formatters;
+import dev.freeturn.client.vk.AutoCallPlanner;
+import dev.freeturn.client.vk.AutoCallSession;
+import dev.freeturn.client.vk.HttpUrlPoster;
+import dev.freeturn.client.vk.VkApiException;
+import dev.freeturn.client.vk.VkCallsApi;
 
 /**
  * VPN-сервис: поднимает tun, запускает ядро и следит за ним. Все операции над ядром выполняются
@@ -69,6 +76,7 @@ public final class TunnelService extends VpnService {
     @Nullable private String serverId;
     @Nullable private ServerProfile server;
     @Nullable private ParcelFileDescriptor tun;
+    @Nullable private AutoCallSession autoCalls;
     private boolean coreRunning;
     private long connectedSince;
     @Nullable private AccessProfile announcedProfile;
@@ -154,7 +162,9 @@ public final class TunnelService extends VpnService {
             if (VpnService.prepare(this) != null) {
                 throw new IllegalStateException(getString(R.string.error_vpn_permission));
             }
-            String config = CoreConfigFactory.build(profile, DeviceId.get(this), core.defaultConfigJson());
+            String defaults = core.defaultConfigJson();
+            List<String> links = settings.autoCalls() ? openAutoCalls(profile, defaults) : profile.vkLinks();
+            String config = CoreConfigFactory.build(profile, DeviceId.get(this), defaults, links);
             String problem = core.validate(config);
             if (!problem.isEmpty()) {
                 throw new IllegalStateException(problem);
@@ -177,6 +187,37 @@ public final class TunnelService extends VpnService {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
             store.publish(ConnectionState.builder(ConnectionState.Phase.ERROR).serverId(id).error(message).build());
             leaveForeground();
+        }
+    }
+
+    /**
+     * Создаёт звонки VK от имени пользователя под нужное число потоков. Выполняется до подъёма tun,
+     * поэтому запросы идут по обычной сети.
+     */
+    @NonNull
+    private List<String> openAutoCalls(@NonNull ServerProfile profile, @NonNull String defaultsJson) throws IOException {
+        String token = app.vkToken().get();
+        if (token == null) {
+            throw new IllegalStateException(getString(R.string.error_vk_token_missing));
+        }
+        int count = AutoCallPlanner.callsFor(profile.streams(), CoreConfigFactory.streamsPerCred(defaultsJson));
+        AutoCallSession session = new AutoCallSession(new VkCallsApi(new HttpUrlPoster()),
+                new PrefsCallLedger(this), Thread::sleep);
+        try {
+            List<String> links = session.open(token, count);
+            autoCalls = session;
+            return links;
+        } catch (VkApiException e) {
+            if (e.isTokenInvalid()) {
+                app.vkToken().clear();
+                throw new IllegalStateException(getString(R.string.error_vk_token_invalid), e);
+            }
+            throw new IllegalStateException(getString(R.string.error_vk_calls_failed,
+                    e.getMessage() == null ? "" : e.getMessage()), e);
+        } catch (InterruptedException e) {
+            session.close();
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
         }
     }
 
@@ -228,6 +269,12 @@ public final class TunnelService extends VpnService {
                 Log.w(TAG, "tun close failed", e);
             }
             tun = null;
+        }
+        AutoCallSession calls = autoCalls;
+        autoCalls = null;
+        if (calls != null) {
+            // Завершение звонков ходит в сеть: не задерживаем остановку, журнал добьёт остатки при следующем запуске.
+            app.io().execute(calls::close);
         }
         app.captcha().clear();
         Notifications.clearAuthRequired(this);

@@ -63,4 +63,22 @@ public class CoreConfigFactoryTest {
         assertNotNull(cfg.optJSONObject("tunnel"));
         assertFalse(cfg.has("obf"));
     }
+
+    @Test
+    public void explicitLinksOverrideProfileLinks() throws Exception {
+        ServerProfile p = ServerProfile.builder().peer("1.2.3.4:56000")
+                .clientId("0123456789abcdef0123456789abcdef").vkLinks(Arrays.asList("saved")).build();
+        JSONObject cfg = new JSONObject(CoreConfigFactory.build(p, "h", DEFAULTS,
+                Arrays.asList("auto1", "auto2", "auto3")));
+        assertEquals(3, cfg.getJSONObject("vk").optJSONArray("links").length());
+        assertEquals("auto1", cfg.getJSONObject("vk").optJSONArray("links").getString(0));
+    }
+
+    @Test
+    public void readsStreamsPerCredWithFallback() {
+        assertEquals(12, CoreConfigFactory.streamsPerCred(DEFAULTS));
+        assertEquals(12, CoreConfigFactory.streamsPerCred("{}"));
+        assertEquals(12, CoreConfigFactory.streamsPerCred("not json"));
+        assertEquals(4, CoreConfigFactory.streamsPerCred("{\"vk\":{\"streamsPerCred\":4}}"));
+    }
 }

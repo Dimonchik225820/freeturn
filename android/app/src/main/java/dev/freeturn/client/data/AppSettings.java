@@ -19,6 +19,7 @@ public final class AppSettings {
     private static final String KEY_SELECTED = "selected_server";
     private static final String KEY_THEME = "theme_mode";
     private static final String KEY_NOTIFY = "notify_subscription";
+    private static final String KEY_AUTO_CALLS = "auto_calls";
     private static final String KEY_ACCESS_PREFIX = "access.";
     private static final String KEY_ACCESS_AT_PREFIX = "access_at.";
     private static final String KEY_WARNED_PREFIX = "warned.";
@@ -53,6 +54,15 @@ public final class AppSettings {
 
     public void setNotifySubscription(boolean enabled) {
         prefs.edit().putBoolean(KEY_NOTIFY, enabled).apply();
+    }
+
+    /** Авто-режим: звонки VK создаются от имени пользователя, ссылки вводить не нужно. */
+    public boolean autoCalls() {
+        return prefs.getBoolean(KEY_AUTO_CALLS, false);
+    }
+
+    public void setAutoCalls(boolean enabled) {
+        prefs.edit().putBoolean(KEY_AUTO_CALLS, enabled).apply();
     }
 
     /** Запоминает последний профиль подписки сервера, чтобы показывать его и без подключения. */

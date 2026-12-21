@@ -198,7 +198,7 @@ public final class HomeFragment extends Fragment {
         if (state.isActive()) {
             host.disconnect();
         } else if (selected != null) {
-            if (selected.vkLinks().isEmpty()) {
+            if (selected.vkLinks().isEmpty() && !app.settings().autoCalls()) {
                 android.widget.Toast.makeText(requireContext(), R.string.error_no_vk_links,
                         android.widget.Toast.LENGTH_LONG).show();
                 startActivity(new android.content.Intent(requireContext(), ServerEditActivity.class)

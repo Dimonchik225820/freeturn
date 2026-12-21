@@ -388,4 +388,14 @@
     <string name="sub_offline">Сервер недоступен</string>
     <string name="sub_placeholder">—</string>
     <string name="sub_no_data">нет данных, нажмите «Обновить»</string>
+    <string name="settings_auto_calls">Авто-режим звонков VK</string>
+    <string name="settings_auto_calls_summary">Приложение само создаёт звонки от имени вашего аккаунта VK, ссылки вводить не нужно. У каждого пользователя свои звонки.</string>
+    <string name="auto_calls_risk_title">Внимание</string>
+    <string name="auto_calls_risk_message">Авто-режим использует неофициальные методы VK API для создания звонков. Нельзя исключить ограничение или блокировку аккаунта VK. Используйте его на свой риск и лучше входите второстепенным аккаунтом. Для включения нужно войти в VK и выдать права на звонки.</string>
+    <string name="auto_calls_risk_accept">Понимаю, включить</string>
+    <string name="error_vk_token_missing">Для авто-режима нужен вход в VK: включите его заново в настройках.</string>
+    <string name="error_vk_token_invalid">Доступ к VK отозван или просрочен. Войдите в VK заново и включите авто-режим.</string>
+    <string name="error_vk_calls_failed">Не удалось создать звонок VK: %1$s</string>
+    <string name="vk_token_done">Права на звонки выданы</string>
+    <string name="vk_token_failed">Не удалось сохранить токен VK</string>
 </resources>

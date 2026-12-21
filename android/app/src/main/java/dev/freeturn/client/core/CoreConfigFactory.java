@@ -13,6 +13,8 @@ import dev.freeturn.client.model.ServerProfile;
  * неизвестные приложению параметры остаются штатными и не ломаются при обновлении ядра.
  */
 public final class CoreConfigFactory {
+    private static final int DEFAULT_STREAMS_PER_CRED = 12;
+
     private CoreConfigFactory() {
     }
 
@@ -22,6 +24,13 @@ public final class CoreConfigFactory {
      */
     @NonNull
     public static String build(@NonNull ServerProfile profile, @NonNull String hwid, @NonNull String defaultsJson) {
+        return build(profile, hwid, defaultsJson, profile.vkLinks());
+    }
+
+    /** То же, но с явным списком ссылок на звонки (авто-режим подставляет созданные звонки). */
+    @NonNull
+    public static String build(@NonNull ServerProfile profile, @NonNull String hwid, @NonNull String defaultsJson,
+                               @NonNull java.util.List<String> vkLinks) {
         try {
             JSONObject cfg = new JSONObject(defaultsJson);
             cfg.put("peer", profile.peer());
@@ -34,7 +43,7 @@ public final class CoreConfigFactory {
 
             JSONObject vk = section(cfg, "vk");
             JSONArray links = new JSONArray();
-            for (String link : profile.vkLinks()) {
+            for (String link : vkLinks) {
                 links.put(link);
             }
             vk.put("links", links);
@@ -56,6 +65,17 @@ public final class CoreConfigFactory {
             return cfg.toString();
         } catch (JSONException e) {
             throw new IllegalStateException("cannot build core config", e);
+        }
+    }
+
+    /** Сколько потоков делят реквизиты одного звонка (из дефолтов ядра); при сбое разбора - штатные 12. */
+    public static int streamsPerCred(@NonNull String defaultsJson) {
+        try {
+            JSONObject vk = new JSONObject(defaultsJson).optJSONObject("vk");
+            int v = vk == null ? 0 : vk.optInt("streamsPerCred", 0);
+            return v > 0 ? v : DEFAULT_STREAMS_PER_CRED;
+        } catch (JSONException e) {
+            return DEFAULT_STREAMS_PER_CRED;
         }
     }
 

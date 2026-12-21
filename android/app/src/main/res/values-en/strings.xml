@@ -384,4 +384,14 @@
     <string name="sub_offline">Server unavailable</string>
     <string name="sub_placeholder">—</string>
     <string name="sub_no_data">no data yet, tap Refresh</string>
+    <string name="settings_auto_calls">Automatic VK calls mode</string>
+    <string name="settings_auto_calls_summary">The app creates VK calls on behalf of your account, so no links are needed. Every user gets their own calls.</string>
+    <string name="auto_calls_risk_title">Warning</string>
+    <string name="auto_calls_risk_message">Automatic mode uses unofficial VK API methods to create calls. A restriction or a ban of the VK account cannot be ruled out. Use it at your own risk, preferably with a secondary account. You will need to sign in to VK and grant call permissions.</string>
+    <string name="auto_calls_risk_accept">I understand, enable</string>
+    <string name="error_vk_token_missing">Automatic mode needs a VK sign-in: enable it again in settings.</string>
+    <string name="error_vk_token_invalid">VK access was revoked or expired. Sign in to VK again and re-enable automatic mode.</string>
+    <string name="error_vk_calls_failed">Could not create a VK call: %1$s</string>
+    <string name="vk_token_done">Call permissions granted</string>
+    <string name="vk_token_failed">Could not save the VK token</string>
 </resources>

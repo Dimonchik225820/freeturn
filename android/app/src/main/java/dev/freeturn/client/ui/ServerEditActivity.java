@@ -158,7 +158,8 @@ public final class ServerEditActivity extends AppCompatActivity {
         String clientId = text(b.clientId).toLowerCase(java.util.Locale.ROOT);
         ok &= require(b.clientIdLayout, Hex.isClientId(clientId), R.string.edit_err_client_id);
         List<String> links = splitLinks(text(b.links));
-        ok &= require(b.linksLayout, !links.isEmpty(), R.string.edit_err_links);
+        ok &= require(b.linksLayout, !links.isEmpty() || dev.freeturn.client.App.of(this).settings().autoCalls(),
+                R.string.edit_err_links);
         String wg = text(b.wgConfig);
         ok &= require(b.wgLayout, !wg.isEmpty(), R.string.edit_err_wg);
         int mtu = number(b.mtu, -1);

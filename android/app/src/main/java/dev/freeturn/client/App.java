@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import dev.freeturn.client.core.CoreBridge;
 import dev.freeturn.client.data.AppSettings;
 import dev.freeturn.client.data.SecretBox;
+import dev.freeturn.client.data.VkTokenStore;
 import dev.freeturn.client.data.ServerRepository;
 import dev.freeturn.client.vpn.CaptchaHost;
 import dev.freeturn.client.vpn.ConnectionStore;
@@ -41,6 +42,7 @@ public final class App extends Application {
     private volatile ServerRepository servers;
     private volatile CoreBridge core;
     private volatile CaptchaHost captcha;
+    private volatile VkTokenStore vkToken;
     private volatile byte[] installerScript;
     private final ConnectionStore connection = new ConnectionStore();
     private final LogBuffer logs = new LogBuffer();
@@ -84,6 +86,20 @@ public final class App extends Application {
             }
         }
         return r;
+    }
+
+    @NonNull
+    public VkTokenStore vkToken() {
+        VkTokenStore t = vkToken;
+        if (t == null) {
+            synchronized (this) {
+                if (vkToken == null) {
+                    vkToken = new VkTokenStore(this, new SecretBox(KEYSTORE_ALIAS));
+                }
+                t = vkToken;
+            }
+        }
+        return t;
     }
 
     @NonNull

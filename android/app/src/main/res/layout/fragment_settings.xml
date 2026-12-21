@@ -48,6 +48,26 @@
                 android:id="@+id/rowVk"
                 layout="@layout/item_setting" />
 
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchAutoCalls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="24dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="24dp"
+                android:paddingBottom="12dp"
+                android:text="@string/settings_auto_calls" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="24dp"
+                android:paddingEnd="24dp"
+                android:paddingBottom="12dp"
+                android:text="@string/settings_auto_calls_summary"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
             <include
                 android:id="@+id/rowBattery"
                 layout="@layout/item_setting" />
