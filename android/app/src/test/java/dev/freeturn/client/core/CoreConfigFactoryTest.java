@@ -31,7 +31,7 @@ public class CoreConfigFactoryTest {
         assertEquals("1.2.3.4:56000", cfg.getString("peer"));
         assertEquals("0123456789abcdef0123456789abcdef", cfg.getString("clientId"));
         assertEquals("hwid-123", cfg.getString("hwid"));
-        assertEquals(6, cfg.getJSONObject("turn").optInt("n", -1));
+        assertEquals(3, cfg.getJSONObject("turn").optInt("n", -1));
         assertEquals("tcp", cfg.getJSONObject("turn").getString("transport"));
         assertEquals(2, cfg.getJSONObject("vk").optJSONArray("links").length());
         assertEquals(12, cfg.getJSONObject("vk").optInt("streamsPerCred", -1));
@@ -80,5 +80,14 @@ public class CoreConfigFactoryTest {
         assertEquals(12, CoreConfigFactory.streamsPerCred("{}"));
         assertEquals(12, CoreConfigFactory.streamsPerCred("not json"));
         assertEquals(4, CoreConfigFactory.streamsPerCred("{\"vk\":{\"streamsPerCred\":4}}"));
+    }
+
+    @Test
+    public void totalStreamsAreSplitBetweenLinks() {
+        assertEquals(12, CoreConfigFactory.streamsPerLink(12, 1));
+        assertEquals(12, CoreConfigFactory.streamsPerLink(24, 2));
+        assertEquals(10, CoreConfigFactory.streamsPerLink(64, 6));
+        assertEquals(1, CoreConfigFactory.streamsPerLink(2, 3));
+        assertEquals(8, CoreConfigFactory.streamsPerLink(8, 0));
     }
 }

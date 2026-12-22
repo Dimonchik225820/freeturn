@@ -394,4 +394,8 @@
     <string name="error_vk_calls_failed">Could not create a VK call: %1$s</string>
     <string name="vk_token_done">Call permissions granted</string>
     <string name="vk_token_failed">Could not save the VK token</string>
+    <string name="client_share_err_wg_empty">This client needs a personal WireGuard config. Clients created on a server installed by the app get one automatically; for others, create a separate peer on the server.</string>
+    <string name="client_share_err_wg_owner">This is your own WireGuard key. Two devices sharing one key only work in turns. Create a separate peer for this client.</string>
+    <string name="server_share_own_title">This is your personal access</string>
+    <string name="server_share_own_message">The link contains your Client ID and WireGuard key. It is fine for moving to another device, but two devices with one key only work in turns. For another person, create a client in the Admin tab.</string>
 </resources>

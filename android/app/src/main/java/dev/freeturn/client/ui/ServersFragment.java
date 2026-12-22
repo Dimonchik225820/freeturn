@@ -101,7 +101,17 @@ public final class ServersFragment extends Fragment implements ServerAdapter.Lis
         menu.show();
     }
 
+    /** Эта ссылка несёт личные ключи владельца профиля: другому человеку её отдавать нельзя. */
     private void share(@NonNull ServerProfile server) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.server_share_own_title)
+                .setMessage(R.string.server_share_own_message)
+                .setPositiveButton(R.string.action_share, (d, w) -> sendLink(server))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void sendLink(@NonNull ServerProfile server) {
         Intent send = new Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_TEXT, ShareLink.encode(server));

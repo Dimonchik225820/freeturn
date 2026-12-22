@@ -39,7 +39,7 @@ public final class CoreConfigFactory {
             cfg.put("provider", "vk");
 
             JSONObject turn = section(cfg, "turn");
-            turn.put("n", profile.streams());
+            turn.put("n", streamsPerLink(profile.streams(), vkLinks.size()));
 
             JSONObject vk = section(cfg, "vk");
             JSONArray links = new JSONArray();
@@ -66,6 +66,14 @@ public final class CoreConfigFactory {
         } catch (JSONException e) {
             throw new IllegalStateException("cannot build core config", e);
         }
+    }
+
+    /**
+     * Ядро понимает {@code turn.n} как число потоков на КАЖДУЮ ссылку, а в приложении задаётся общее число.
+     * Без деления несколько ссылок кратно раздували бы число TURN-аллокаций и упирались в квоту VK.
+     */
+    static int streamsPerLink(int totalStreams, int linkCount) {
+        return Math.max(1, totalStreams / Math.max(1, linkCount));
     }
 
     /** Сколько потоков делят реквизиты одного звонка (из дефолтов ядра); при сбое разбора - штатные 12. */

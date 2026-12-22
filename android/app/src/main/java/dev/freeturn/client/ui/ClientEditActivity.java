@@ -36,6 +36,7 @@ import dev.freeturn.client.model.ClientView;
 import dev.freeturn.client.model.ResetPeriod;
 import dev.freeturn.client.model.ServerProfile;
 import dev.freeturn.client.share.ShareLink;
+import dev.freeturn.client.share.WireGuardIdentity;
 import dev.freeturn.client.util.Hex;
 import dev.freeturn.client.util.Sizes;
 
@@ -470,19 +471,23 @@ public final class ClientEditActivity extends AppCompatActivity {
         if (server == null || clientId == null) {
             return;
         }
-        if (!managed || loadedName == null || !InstallerClient.isValidName(loadedName)) {
-            showShareDialog(server, server.wgConfig());
+        if (!managed) {
+            showShareDialog(server, "");
             return;
         }
-        // У клиента установщика собственный WireGuard-пир: берём его конфиг, а не конфиг владельца.
-        final String name = loadedName;
+        // У клиента установщика собственный WireGuard-пир. Ищем его по идентификатору: отображаемое имя
+        // администратор мог изменить. Конфиг владельца не подставляется никогда.
+        final String id = clientId;
         setBusy(true);
-        InstallerTask.run(this, app, server.admin(), BuildConfig.RELEASE_REPO, c -> c.clientConf(name),
-                new AdminTask.Callback<InstallerClient.ClientConfig>() {
+        InstallerTask.run(this, app, server.admin(), BuildConfig.RELEASE_REPO, c -> {
+                    InstallerClient.ClientInfo info = c.findByClientId(id);
+                    return info == null ? "" : c.clientConf(info.name).wgConfig;
+                },
+                new AdminTask.Callback<String>() {
                     @Override
-                    public void onSuccess(InstallerClient.ClientConfig value) {
+                    public void onSuccess(String wgConfig) {
                         setBusy(false);
-                        showShareDialog(server, value.wgConfig.isEmpty() ? server.wgConfig() : value.wgConfig);
+                        showShareDialog(server, wgConfig);
                     }
 
                     @Override
@@ -492,6 +497,25 @@ public final class ClientEditActivity extends AppCompatActivity {
                                 ClientEditActivity.this::share);
                     }
                 });
+    }
+
+    /** @return false, если конфиг не годится для другого пользователя (причина показана) */
+    private boolean checkClientWg(@NonNull ServerProfile server, @NonNull String wg) {
+        int error = 0;
+        if (wg.trim().isEmpty()) {
+            error = R.string.client_share_err_wg_empty;
+        } else if (WireGuardIdentity.samePeer(server.wgConfig(), wg)) {
+            error = R.string.client_share_err_wg_owner;
+        }
+        if (error == 0) {
+            return true;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.client_share)
+                .setMessage(error)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+        return false;
     }
 
     private void showShareDialog(@NonNull ServerProfile server, @NonNull String initialWg) {
@@ -508,9 +532,12 @@ public final class ClientEditActivity extends AppCompatActivity {
                 .setView(d.getRoot())
                 .setPositiveButton(R.string.action_share, (dlg, w) -> {
                     String wg = text(d.input);
+                    if (!checkClientWg(server, wg)) {
+                        return;
+                    }
                     ServerProfile user = server.toBuilder()
                             .clientId(clientId)
-                            .wgConfig(wg.isEmpty() ? server.wgConfig() : wg)
+                            .wgConfig(wg)
                             .admin(null)
                             .build();
                     Intent send = new Intent(Intent.ACTION_SEND)
